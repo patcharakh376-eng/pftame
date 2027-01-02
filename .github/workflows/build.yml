@@ -6,7 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # If the port zip was uploaded as-is, unpack it first
-      - run: if ls up1122*.zip >/dev/null 2>&1; then unzip -o up1122*.zip; fi
+      - run: if [ -f up1122.zip ]; then unzip -o up1122.zip; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -14,8 +14,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '7.6.4'
-      - run: gradle build --stacktrace
+      # Only prints the download status, to help if the build still fails
+      - name: Check Forge maven
+        run: |
+          for p in net/minecraftforge/srgutils/0.4.15/srgutils-0.4.15.jar it/unimi/dsi/fastutil/8.3.1/fastutil-8.3.1.jar; do
+            curl -sIL -o /dev/null -w "%{http_code} $p\n" "https://maven.minecraftforge.net/$p" || true
+          done
+      - name: Build (up to 3 tries)
+        run: |
+          for i in 1 2 3; do
+            gradle build --stacktrace --refresh-dependencies && exit 0
+            echo "Try $i failed"; sleep 60
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: unusualprehistory-1.12.2
           path: build/libs/*.jar
+          if-no-files-found: error
